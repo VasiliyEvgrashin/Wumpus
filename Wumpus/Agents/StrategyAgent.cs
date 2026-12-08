@@ -9,12 +9,19 @@
 
         protected (int x, int y)? ChooseNextMove()
         {
-            var lightNeighbors = GetNeighbors(Position)
-                .Where(n => HasFact("Light", n))
-                .ToList();
+            foreach (var target in GetExitCandidates())
+            {
+                var step = FindStepToTarget(target);
+                if (step != null)
+                    return step;
+            }
 
-            if (lightNeighbors.Any())
-                return lightNeighbors.First();
+            foreach (var target in GetLightTargets().OrderBy(p => Manhattan(Position, p)))
+            {
+                var step = FindStepToTarget(target);
+                if (step != null)
+                    return step;
+            }
 
             var safeUnvisitedNeighbors = GetSafeUnvisitedCells()
                 .Where(c => IsNeighbor(Position, c))
@@ -45,8 +52,8 @@
         private (int x, int y)? FindStepToTarget((int x, int y) target)
         {
             var queue = new Queue<(int x, int y)>();
-            var cameFrom = new Dictionary<(int, int), (int, int)>();
-            var visited = new HashSet<(int, int)>();
+            var cameFrom = new Dictionary<(int x, int y), (int x, int y)>();
+            var visited = new HashSet<(int x, int y)>();
 
             queue.Enqueue(Position);
             visited.Add(Position);
@@ -65,7 +72,7 @@
 
                 foreach (var n in GetNeighbors(current))
                 {
-                    if (!HasFact("Safe", n)) continue;
+                    if (n != target && !HasFact("Safe", n)) continue;
                     if (visited.Contains(n)) continue;
 
                     visited.Add(n);
@@ -83,6 +90,34 @@
 
             return step;
         }
+
+        private List<(int x, int y)> GetExitCandidates()
+        {
+            return kb.Facts
+                .Where(f => f.Name == "PossibleExit" && f.Args.Count == 2)
+                .Select(f => (x: int.Parse(f.Args[0]), y: int.Parse(f.Args[1])))
+                .Distinct()
+                .Where(p => !Visited.Contains(p))
+                .Where(p => !HasFact("NotExit", p))
+                .Where(p => !IsKnownDeadly(p))
+                .OrderBy(p => EstimatePitRisk(p) + EstimateWumpusRisk(p))
+                .ThenBy(p => Manhattan(Position, p))
+                .ToList();
+        }
+
+        private List<(int x, int y)> GetLightTargets()
+        {
+            return kb.Facts
+                .Where(f => f.Name == "Light" && f.Args.Count == 2)
+                .Select(f => (x: int.Parse(f.Args[0]), y: int.Parse(f.Args[1])))
+                .Distinct()
+                .Where(p => !Visited.Contains(p))
+                .Where(p => !IsKnownDeadly(p))
+                .ToList();
+        }
+
+        private bool IsKnownDeadly((int x, int y) cell)
+            => HasFact("Pit", cell) || HasFact("Wumpus", cell);
 
         private List<(int x, int y)> GetSafeUnvisitedCells()
         {

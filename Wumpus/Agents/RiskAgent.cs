@@ -9,20 +9,20 @@
 
         protected List<((int x, int y) pos, double risk)> GetRiskAssessment()
         {
-            var unknown = GetUnknownNeighbors();
+            var candidates = GetRiskCandidates();
             var result = new List<((int, int), double)>();
 
-            foreach (var cell in unknown)
+            foreach (var cell in candidates)
             {
                 double pitRisk = EstimatePitRisk(cell);
                 double wumpusRisk = EstimateWumpusRisk(cell);
-                result.Add((cell, pitRisk + wumpusRisk));
+                result.Add((cell, Math.Clamp(pitRisk + wumpusRisk, 0.0, 1.0)));
             }
 
             return result;
         }
 
-        protected List<(int x, int y)> GetUnknownNeighbors()
+        protected List<(int x, int y)> GetRiskCandidates()
         {
             var result = new HashSet<(int, int)>();
 
@@ -33,18 +33,13 @@
                     if (Visited.Contains(n))
                         continue;
 
-                    bool known =
+                    bool alreadyHandled =
                         HasFact("Safe", n) ||
                         HasFact("Pit", n) ||
                         HasFact("Wumpus", n) ||
-                        HasFact("NotPit", n) ||
-                        HasFact("NotWumpus", n) ||
-                        HasFact("PossiblePit", n) ||
-                        HasFact("PossibleWumpus", n) ||
-                        HasFact("Light", n) ||
-                        HasFact("Visited", n);
+                        HasFact("Light", n);
 
-                    if (!known)
+                    if (!alreadyHandled)
                         result.Add(n);
                 }
             }

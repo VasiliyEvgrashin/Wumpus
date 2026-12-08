@@ -4,6 +4,7 @@
     {
         private readonly FogOfWarService fog;
         private readonly VisualizationService viz;
+        private readonly SingleCandidateService singleCandidate;
 
         private int stepCounter = 0;
 
@@ -12,9 +13,15 @@
         {
             fog = new FogOfWarService(world, kb, vision);
             viz = new VisualizationService(world, kb, vision);
+            singleCandidate = new SingleCandidateService(world, kb);
+
+            if (IsFatal(Position))
+                throw new ArgumentException(
+                    $"Start cell {Position} contains {world.Map[Position.x, Position.y]}.");
 
             fog.UpdateAdjacency(Position);
-            kb.Infer();
+            Perceive();
+            Infer();
         }
 
         public bool Step()
@@ -23,13 +30,17 @@
             if (next == null)
                 return false;
 
+            if (IsFatal(next.Value))
+            {
+                Console.WriteLine(
+                    $"Agent died: {world.Map[next.Value.x, next.Value.y]} at ({next.Value.x}, {next.Value.y})");
+                return false;
+            }
+
             MoveTo(next.Value);
 
             Perceive();
-            kb.Infer();
-
-            if (HasFact("Safe", next.Value))
-                kb.RemoveAllFactsExceptSafeAndVisited(next.Value.x, next.Value.y);
+            Infer();
 
             stepCounter++;
             if (stepCounter % 10 == 0)
@@ -48,6 +59,20 @@
 
             return true;
         }
+
+        private void Infer()
+        {
+            bool grounded;
+
+            do
+            {
+                kb.Infer();
+                grounded = singleCandidate.Ground();
+            } while (grounded);
+        }
+
+        private bool IsFatal((int x, int y) cell)
+            => world.Map[cell.x, cell.y] is CellContent.Pit or CellContent.Wumpus;
 
         protected override void MoveTo((int x, int y) next)
         {

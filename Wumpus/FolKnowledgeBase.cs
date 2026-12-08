@@ -7,10 +7,13 @@
 
         public IEnumerable<Predicate> Facts => facts;
 
-        public void TellFact(Predicate fact)
+        public bool TellFact(Predicate fact)
         {
-            if (!facts.Any(f => f.ToString() == fact.ToString()))
-                facts.Add(fact);
+            if (facts.Any(f => f.ToString() == fact.ToString()))
+                return false;
+
+            facts.Add(fact);
+            return true;
         }
 
         public void TellRule(FolRule rule)
@@ -28,9 +31,6 @@
             facts.RemoveAll(f => f.Name == name);
         }
 
-        // ============================================================
-        //  PUBLIC INFER
-        // ============================================================
         public void Infer()
         {
             bool added;
@@ -53,9 +53,6 @@
             } while (added);
         }
 
-        // ============================================================
-        //  UNIFY ALL PREMISES OF A RULE
-        // ============================================================
         private List<Dictionary<string, string>> UnifyPremises(FolRule rule)
         {
             var substitutions = InitialSubstitutions();
@@ -71,9 +68,6 @@
             return substitutions;
         }
 
-        // ============================================================
-        //  UNIFY ONE PREMISE AGAINST ALL FACTS
-        // ============================================================
         private List<Dictionary<string, string>> UnifyPremiseWithFacts(
             Predicate premise,
             List<Dictionary<string, string>> current)
@@ -99,9 +93,6 @@
             return result;
         }
 
-        // ============================================================
-        //  APPLY RULE CONCLUSION
-        // ============================================================
         private bool ApplyConclusion(FolRule rule, List<Dictionary<string, string>> substitutions)
         {
             bool added = false;
@@ -120,9 +111,6 @@
             return added;
         }
 
-        // ============================================================
-        //  APPLY SUBSTITUTION TO PREDICATE
-        // ============================================================
         private static Predicate ApplySubst(Predicate p, Dictionary<string, string> subst)
         {
             var newArgs = p.Args
@@ -132,9 +120,6 @@
             return new Predicate(p.Name, newArgs);
         }
 
-        // ============================================================
-        //  INITIAL SUBSTITUTION LIST
-        // ============================================================
         private List<Dictionary<string, string>> InitialSubstitutions()
         {
             return new List<Dictionary<string, string>>
@@ -157,55 +142,8 @@
             );
         }
 
-        public void GlobalCleanup()
-        {
-            var safeCells = facts
-                .Where(f => f.Name == "Safe" && f.Args.Count == 2)
-                .Select(f => (x: f.Args[0], y: f.Args[1]))
-                .Distinct()
-                .ToList();
-
-            if (safeCells.Count == 0)
-                return;
-
-            foreach (var cell in safeCells)
-            {
-                facts.RemoveAll(f =>
-                    f.Args.Count == 2 &&
-                    f.Args[0] == cell.x &&
-                    f.Args[1] == cell.y &&
-                    f.Name != "Safe" &&
-                    f.Name != "Visited"
-                );
-            }
-
-            CleanupImpossiblePossibles();
-        }
-
-        private void CleanupImpossiblePossibles()
-        {
-            var notPit = new HashSet<(string x, string y)>(
-                facts.Where(f => f.Name == "NotPit" && f.Args.Count == 2)
-                     .Select(f => (f.Args[0], f.Args[1])));
-
-            var notWumpus = new HashSet<(string x, string y)>(
-                facts.Where(f => f.Name == "NotWumpus" && f.Args.Count == 2)
-                     .Select(f => (f.Args[0], f.Args[1])));
-
-            facts.RemoveAll(f =>
-                f.Name == "PossiblePit" &&
-                notPit.Contains((f.Args[0], f.Args[1])));
-
-            facts.RemoveAll(f =>
-                f.Name == "PossibleWumpus" &&
-                notWumpus.Contains((f.Args[0], f.Args[1])));
-        }
-
         public void CleanupFarCells((int x, int y) agentPos, int maxDistance)
         {
-            string ax = agentPos.x.ToString();
-            string ay = agentPos.y.ToString();
-
             facts.RemoveAll(f =>
                 f.Args.Count == 2 &&
                 f.Name != "Safe" && f.Name != "Visited" &&
@@ -227,32 +165,22 @@
 
             foreach (var rule in rules)
             {
-                if (rule.Conclusion.Name != query.Name)
+                if (rule.Conclusion.Name != query.Name ||
+                    rule.Conclusion.Args.Count != query.Args.Count)
                     continue;
 
-                if (rule.Conclusion.Args.Count != query.Args.Count)
-                    continue;
-
-                bool match = true;
-                for (int i = 0; i < query.Args.Count; i++)
+                bool derivesQuery = UnifyPremises(rule).Any(subst =>
                 {
-                    if (rule.Conclusion.Args[i] != query.Args[i] &&
-                        !rule.Conclusion.Args[i].StartsWith("x") &&
-                        !rule.Conclusion.Args[i].StartsWith("y"))
-                    {
-                        match = false;
-                        break;
-                    }
-                }
+                    var conclusion = ApplySubst(rule.Conclusion, subst);
+                    return conclusion.ToString() == query.ToString();
+                });
 
-                if (!match)
-                    continue;
-
-                bool premisesHold = rule.Premises.All(p => Facts.Any(f => f.ToString() == p.ToString()));
-
-                if (premisesHold)
+                if (derivesQuery)
                     score += rule.Weight;
             }
+
+            if (score == 0.0)
+                return 0.0;
 
             return 1.0 / (1.0 + Math.Exp(-score));
         }

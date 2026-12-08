@@ -20,9 +20,6 @@
             visited.Add(Position);
         }
 
-        protected bool InVision((int x, int y) c, (int x, int y) p)
-            => Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) <= visionRadius;
-
         protected bool HasFact(string name, (int x, int y) pos)
         {
             var sx = pos.x.ToString();
@@ -50,9 +47,6 @@
 
         protected bool IsNeighbor((int x, int y) a, (int x, int y) b)
             => Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) == 1;
-
-        protected bool IsInside(int x, int y)
-            => x >= 0 && x < world.Size && y >= 0 && y < world.Size;
 
         protected virtual void MoveTo((int x, int y) next)
         {
